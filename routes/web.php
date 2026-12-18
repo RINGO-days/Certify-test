@@ -25,6 +25,8 @@ use App\Http\Controllers\MockExamQuestionController;
 use App\Http\Controllers\MockExamSessionController;
 use App\Http\Controllers\MockExamSessionMonitorController;
 use App\Http\Controllers\PartController;
+use App\Http\Controllers\QaReplyController;
+use App\Http\Controllers\QaThreadController;
 use App\Http\Controllers\QuestionCategoryController;
 use App\Http\Controllers\QuizHistoryController;
 use App\Http\Controllers\QuizStatsController;
@@ -475,4 +477,44 @@ if (app()->environment('local')) {
     })->name('_dev.components');
 }
 
-Route::prefix('qa-board');
+// ============================================================
+// 質問掲示板 — 受講生 / コーチ (スレッド・回答の閲覧 / 投稿 / 編集 / 削除 / 解決切替)
+// 認可の細部(投稿は受講生のみ・コーチは担当資格のみ等)は QaThreadPolicy / QaReplyPolicy が担う
+// ============================================================
+Route::middleware(['auth', 'role:student,coach', 'active-learning'])
+    ->prefix('qa-board')
+    ->name('qa-board.')
+    ->group(function () {
+        Route::get('/', [QaThreadController::class, 'index'])->name('index');
+        Route::get('create', [QaThreadController::class, 'create'])->name('create');
+        Route::post('/', [QaThreadController::class, 'store'])->name('store');
+
+        Route::prefix('{thread}')->group(function () {
+            Route::get('/', [QaThreadController::class, 'show'])->name('show');
+            Route::get('edit', [QaThreadController::class, 'edit'])->name('edit');
+            Route::patch('/', [QaThreadController::class, 'update'])->name('update');
+            Route::delete('/', [QaThreadController::class, 'destroy'])->name('destroy');
+            Route::post('resolve', [QaThreadController::class, 'resolve'])->name('resolve');
+            Route::post('unresolve', [QaThreadController::class, 'unresolve'])->name('unresolve');
+
+            Route::post('replies', [QaReplyController::class, 'store'])->name('replies.store');
+            Route::scopeBindings()->group(function () {
+                Route::get('replies/{reply}/edit', [QaReplyController::class, 'edit'])->name('replies.edit');
+                Route::patch('replies/{reply}', [QaReplyController::class, 'update'])->name('replies.update');
+                Route::delete('replies/{reply}', [QaReplyController::class, 'destroy'])->name('replies.destroy');
+            });
+        });
+    });
+
+// ============================================================
+// 質問掲示板 — 管理者モデレーション (公開停止中を含む全資格の閲覧 / スレッド・回答の削除のみ)
+// ============================================================
+Route::middleware(['auth', 'role:admin'])
+    ->prefix('admin/qa-board')
+    ->name('admin.qa-board.')
+    ->group(function () {
+        Route::get('/', [QaThreadController::class, 'index'])->name('index');
+        Route::get('{thread}', [QaThreadController::class, 'show'])->name('show');
+        Route::delete('{thread}', [QaThreadController::class, 'destroy'])->name('destroy');
+        Route::scopeBindings()->delete('{thread}/replies/{reply}', [QaReplyController::class, 'destroy'])->name('replies.destroy');
+    });
