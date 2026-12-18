@@ -154,6 +154,8 @@ final class QaThreadSeeder extends Seeder
             $reply->save();
         }
 
+        // 最終アクティビティ(updated_at)を過去日時で固定するため、保存時の自動更新を止める
+        $thread->timestamps = false;
         $thread->updated_at = $lastReplyAt;
         if ($template['resolved']) {
             $thread->status = QaThreadStatus::Resolved;
