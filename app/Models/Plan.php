@@ -74,6 +74,16 @@ class Plan extends Model
     }
 
     /**
+     * 削除可能か(参照整合性を守るため、下書き かつ 受講者なし かつ プラン履歴なし のときのみ true)。
+     */
+    public function isDeletable(): bool
+    {
+        return $this->status === PlanStatus::Draft
+            && ! $this->users()->exists()
+            && ! $this->userPlanLogs()->exists();
+    }
+
+    /**
      * @param Builder<Plan> $query
      *
      * @return Builder<Plan>
