@@ -25,6 +25,7 @@ use App\Http\Controllers\MockExamController;
 use App\Http\Controllers\MockExamQuestionController;
 use App\Http\Controllers\MockExamSessionController;
 use App\Http\Controllers\MockExamSessionMonitorController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartController;
 use App\Http\Controllers\QaReplyController;
 use App\Http\Controllers\QaThreadController;
@@ -408,6 +409,15 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
         Route::get('meetings/availability', [MeetingController::class, 'fetchAvailability'])->name('meetings.availability');
         Route::post('meetings', [MeetingController::class, 'store'])->name('meetings.store');
     });
+});
+
+// ============================================================
+// 通知 (認証ユーザー) — 自分宛のアプリ内通知の一覧 / 既読化 / 全件既読
+// ============================================================
+Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [NotificationController::class, 'index'])->name('index');
+    Route::post('read-all', [NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
+    Route::post('{notification}/read', [NotificationController::class, 'markAsRead'])->name('markAsRead');
 });
 
 // ============================================================

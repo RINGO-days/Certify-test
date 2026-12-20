@@ -6,6 +6,10 @@ namespace App\Providers;
 
 use App\Events\CertificationCoachAttached;
 use App\Events\CertificationCoachDetached;
+use App\Events\MeetingCanceled;
+use App\Events\MeetingReserved;
+use App\Listeners\NotifyCoachOfMeetingReserved;
+use App\Listeners\NotifyCounterpartOfMeetingCanceled;
 use App\Listeners\SyncChatMembersOnCoachAssignmentChanged;
 use App\Listeners\UpdateLastLoginAt;
 use Illuminate\Auth\Events\Login;
@@ -33,6 +37,12 @@ class EventServiceProvider extends ServiceProvider
         ],
         CertificationCoachDetached::class => [
             SyncChatMembersOnCoachAssignmentChanged::class,
+        ],
+        MeetingReserved::class => [
+            NotifyCoachOfMeetingReserved::class,
+        ],
+        MeetingCanceled::class => [
+            NotifyCounterpartOfMeetingCanceled::class,
         ],
     ];
 
