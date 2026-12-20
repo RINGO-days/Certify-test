@@ -41,6 +41,17 @@ class Enrollment extends Model
         'passed_at',
     ];
 
+    /**
+     * 受講登録が削除(SoftDelete / forceDelete)されたら、配下の個人目標も連動して物理削除する。
+     * SoftDelete では DB の外部キー cascade が動かないため、Model イベントで明示的に消す。
+     */
+    protected static function booted(): void
+    {
+        static::deleted(function (Enrollment $enrollment): void {
+            EnrollmentGoal::query()->where('enrollment_id', $enrollment->id)->delete();
+        });
+    }
+
     protected $casts = [
         'status' => EnrollmentStatus::class,
         'current_term' => TermType::class,
@@ -141,6 +152,16 @@ class Enrollment extends Model
     public function learningHourTarget(): HasOne
     {
         return $this->hasOne(LearningHourTarget::class);
+    }
+
+    /**
+     * 個人学習目標(表示順: 未達成 → 期日が近い順 → 新しい順)。
+     *
+     * @return HasMany<EnrollmentGoal, $this>
+     */
+    public function goals(): HasMany
+    {
+        return $this->hasMany(EnrollmentGoal::class)->displayOrder();
     }
 
     public function scopeLearning(Builder $query): Builder

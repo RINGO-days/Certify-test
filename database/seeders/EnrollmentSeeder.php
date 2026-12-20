@@ -12,6 +12,7 @@ use App\Enums\UserStatus;
 use App\Models\Certificate;
 use App\Models\Certification;
 use App\Models\Enrollment;
+use App\Models\EnrollmentGoal;
 use App\Models\EnrollmentStatusLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -152,6 +153,36 @@ final class EnrollmentSeeder extends Seeder
                     'changed_reason' => '新規登録',
                 ],
             );
+
+            if ($index === 0) {
+                $this->seedFixedStudentGoals($enrollment);
+            }
+        }
+    }
+
+    /**
+     * 固定 student の 1 件目の受講登録に、達成済 / 未達成 / 期日なしの個人目標を混在させる。
+     * 視覚区別・達成マーク / 解除・編集・削除・表示順を 1 画面で確認できる。再実行しても重複しない。
+     */
+    private function seedFixedStudentGoals(Enrollment $enrollment): void
+    {
+        $goals = [
+            ['title' => '過去問 5 年分を解き終える', 'description' => '午前問題から取り組む。', 'target_date' => now()->addDays(30), 'achieved_at' => null],
+            ['title' => '模擬試験で 70% 以上を取る', 'description' => null, 'target_date' => now()->addDays(14), 'achieved_at' => null],
+            ['title' => '教材の第 1 章を読み終える', 'description' => '各 Section の演習問題も解く。', 'target_date' => now()->subDays(5), 'achieved_at' => now()->subDays(7)],
+            ['title' => '苦手分野を洗い出す', 'description' => null, 'target_date' => null, 'achieved_at' => now()->subDays(2)],
+            ['title' => '試験前日までに総復習を終える', 'description' => null, 'target_date' => null, 'achieved_at' => null],
+        ];
+
+        foreach ($goals as $goal) {
+            EnrollmentGoal::firstOrCreate(
+                ['enrollment_id' => $enrollment->id, 'title' => $goal['title']],
+                [
+                    'description' => $goal['description'],
+                    'target_date' => $goal['target_date']?->toDateString(),
+                    'achieved_at' => $goal['achieved_at'],
+                ],
+            );
         }
     }
 
@@ -201,10 +232,33 @@ final class EnrollmentSeeder extends Seeder
             ]);
 
             $this->seedStatusLogs($enrollment, $pattern['state'], $student);
+            $this->seedDemoGoals($enrollment, $i);
 
             if ($pattern['state'] === 'passed') {
                 $this->issueCertificate($enrollment, $passedAt);
             }
+        }
+    }
+
+    /**
+     * demo 受講生の受講登録に個人目標を散らす(coach / admin / 他受講生からの閲覧の認可分岐の確認用)。
+     * 受講生の並び順ごとに件数と達成数を変え、0 件の受講登録も作る。
+     */
+    private function seedDemoGoals(Enrollment $enrollment, int $index): void
+    {
+        $count = $index % 4; // 0..3 件
+
+        for ($n = 0; $n < $count; $n++) {
+            $factory = EnrollmentGoal::factory()->forEnrollment($enrollment);
+
+            if ($n === 0 && $count > 1) {
+                $factory = $factory->achieved();
+            }
+            if ($n === $count - 1 && $count === 3) {
+                $factory = $factory->withoutTargetDate();
+            }
+
+            $factory->create(['title' => ['章末の演習を全問解く', '用語集を暗記する', '試験会場を下見する'][$n]]);
         }
     }
 
