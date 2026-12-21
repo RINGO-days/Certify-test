@@ -299,6 +299,18 @@ class User extends Authenticatable
     }
 
     /**
+     * アイコン画像の public disk 上のパス。未設定、または `avatars/` 配下のファイルを指さない URL の場合は null。
+     */
+    public function avatarPath(): ?string
+    {
+        if ($this->avatar_url === null || ! str_contains($this->avatar_url, '/storage/avatars/')) {
+            return null;
+        }
+
+        return 'avatars/'.basename($this->avatar_url);
+    }
+
+    /**
      * 受講中(in_progress) と 卒業(graduated) を「ログイン可能 = 活動アカウント」として扱うスコープ。
      * Fortify の認証通過判定や、管理画面の active 集計に使う。
      *

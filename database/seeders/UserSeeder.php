@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * 開発用シードユーザー。
@@ -19,6 +20,8 @@ use Illuminate\Support\Facades\Hash;
  *    - coach@certify-lms.test / coach2@certify-lms.test (coach、複数指導者シナリオ)
  *    - student@certify-lms.test (student、in_progress、Plan は PlanSeeder で紐づけ)
  *    - student-noquota@certify-lms.test (student、in_progress、面談残数 0 = 予約拒否の確認用。Plan / 消化は依存 Seeder で紐づけ)
+ *    - graduated@certify-lms.test (student、graduated、修了後も設定画面を使えることの確認用)
+ *    アイコン画像は student / coach のみ設定し、他は未設定(イニシャル表示の確認用)。
  *
  * 2. **状態網羅 demo データ**(Factory 生成): admin / coach 視点で「一覧画面に各 status が並ぶ」「フィルタが効く」を担保する。
  *    - student × invited × 2 (招待中、Plan 未確定)
@@ -35,6 +38,7 @@ class UserSeeder extends Seeder
     {
         $this->createFixedAccounts();
         $this->createDemoStudents();
+        $this->attachAvatars();
     }
 
     /**
@@ -113,6 +117,60 @@ class UserSeeder extends Seeder
                 'email_verified_at' => $now,
             ])
             ->create();
+
+        // 修了済の受講生(プラン機能ロック中でも設定画面を使えることを確認するアカウント)。
+        // Plan 紐づけは PlanSeeder が plan_expires_at を起点に行う。
+        User::factory()
+            ->student()
+            ->graduated()
+            ->state([
+                'name' => '修了生次郎',
+                'email' => 'graduated@certify-lms.test',
+                'password' => $defaultPassword,
+                'bio' => '基本情報を取得して修了しました。',
+                'profile_setup_completed' => true,
+                'email_verified_at' => $now,
+                'plan_expires_at' => $now->copy()->subDays(14),
+            ])
+            ->create();
+    }
+
+    /**
+     * 一部の固定アカウントにアイコン画像を設定し、設定済 / 未設定のユーザーを混在させる。
+     * ファイル名を固定しているため、再 seed しても画像は増えない。
+     */
+    private function attachAvatars(): void
+    {
+        $avatars = [
+            'student@certify-lms.test' => ['file' => 'seed-student.png', 'color' => [37, 99, 235]],
+            'coach@certify-lms.test' => ['file' => 'seed-coach.png', 'color' => [5, 150, 105]],
+        ];
+
+        $disk = Storage::disk('public');
+
+        foreach ($avatars as $email => $avatar) {
+            $path = "avatars/{$avatar['file']}";
+            $disk->put($path, $this->drawAvatar(...$avatar['color']));
+            User::query()->where('email', $email)->update(['avatar_url' => $disk->url($path)]);
+        }
+    }
+
+    /**
+     * 単色背景に人型を描いた PNG のバイナリを返す(画像ファイルをリポジトリに持たないため)。
+     */
+    private function drawAvatar(int $red, int $green, int $blue): string
+    {
+        $image = imagecreatetruecolor(256, 256);
+        imagefill($image, 0, 0, imagecolorallocate($image, $red, $green, $blue));
+
+        $white = imagecolorallocate($image, 255, 255, 255);
+        imagefilledellipse($image, 128, 100, 100, 100, $white);
+        imagefilledellipse($image, 128, 256, 180, 180, $white);
+
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
     }
 
     /**

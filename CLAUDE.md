@@ -40,6 +40,7 @@ sail bin pint --test                # 整形漏れの確認（CI 相当）
 | コーチ | `coach@certify-lms.test` | IT 系資格の担当 |
 | コーチ | `coach2@certify-lms.test` | ビジネス系資格の担当 |
 | 受講生 | `student@certify-lms.test` | 受講中の資格・学習履歴・面談などのデモデータ付き |
+| 受講生（修了済） | `graduated@certify-lms.test` | プラン機能はロック。設定画面は利用可能 |
 
 ## アーキテクチャ
 
