@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Auth\OnboardingController;
 use App\Http\Controllers\BrowseController;
 use App\Http\Controllers\CertificationCatalogController;
@@ -244,6 +245,11 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::post('meeting-packs/{plan}/unarchive', [MeetingPackController::class, 'unarchive'])
         ->name('admin.meeting-packs.unarchive');
 
+    // お知らせ配信(受講生への一斉配信 + 配信履歴の閲覧、admin のみ。配信は不可逆なので編集 / 削除は持たない)
+    Route::resource('announcements', AnnouncementController::class)
+        ->only(['index', 'create', 'store', 'show'])
+        ->names('admin.announcements');
+
     // 担当コーチ割当(資格 ↔ コーチ、admin のみ)
     Route::post('certifications/{certification}/coaches/{coach}', [CertificationCoachAssignmentController::class, 'attach'])
         ->name('admin.certifications.coaches.attach');
@@ -466,12 +472,13 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
 });
 
 // ============================================================
-// 通知 (認証ユーザー) — 自分宛のアプリ内通知の一覧 / 既読化 / 全件既読
+// 通知 (認証ユーザー) — 自分宛のアプリ内通知の一覧 / 詳細 / 既読化 / 全件既読
 // ============================================================
 Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
     Route::get('/', [NotificationController::class, 'index'])->name('index');
     Route::post('read-all', [NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
     Route::post('{notification}/read', [NotificationController::class, 'markAsRead'])->name('markAsRead');
+    Route::get('{notification}', [NotificationController::class, 'show'])->name('show');
 });
 
 // ============================================================

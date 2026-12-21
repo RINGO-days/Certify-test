@@ -34,4 +34,15 @@ class NotificationPolicyTest extends TestCase
         $this->assertTrue($policy->markAsRead($owner, $notification));
         $this->assertFalse($policy->markAsRead($other, $notification));
     }
+
+    public function test_only_owner_can_view_detail(): void
+    {
+        $owner = User::factory()->student()->inProgress()->create();
+        $other = User::factory()->student()->inProgress()->create();
+        $notification = $this->makeNotification($owner);
+        $policy = new NotificationPolicy;
+
+        $this->assertTrue($policy->view($owner, $notification));
+        $this->assertFalse($policy->view($other, $notification));
+    }
 }
