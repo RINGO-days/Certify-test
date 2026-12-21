@@ -164,6 +164,17 @@ class Enrollment extends Model
         return $this->hasMany(EnrollmentGoal::class)->displayOrder();
     }
 
+    /**
+     * 受講生メモ(コーチ / admin の業務記録)。表示順は呼び出し側で指定する。
+     * 一覧の各メモで EnrollmentNotePolicy が親の受講登録と担当コーチを参照するため、まとめて読み込んで N+1 を防ぐ。
+     *
+     * @return HasMany<EnrollmentNote, $this>
+     */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(EnrollmentNote::class)->with('enrollment.certification.coaches');
+    }
+
     public function scopeLearning(Builder $query): Builder
     {
         return $query->where('status', EnrollmentStatus::Learning->value);
