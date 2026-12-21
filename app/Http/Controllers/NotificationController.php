@@ -15,8 +15,8 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\View\View;
 
 /**
- * アプリ内通知の Controller。受講生・コーチ(認証ユーザー)が自分宛の通知を確認・既読化する。
- * 通知の発火は各業務の Action / Listener 側が担い、本 Controller は一覧と既読化のみを扱う。
+ * アプリ内通知の Controller。認証ユーザーが自分宛の通知を確認・既読化する。
+ * 通知の発火は各業務の Action / Listener 側が担い、本 Controller は一覧・詳細・既読化のみを扱う。
  */
 class NotificationController extends Controller
 {
@@ -28,6 +28,16 @@ class NotificationController extends Controller
             ...$action($request->user(), $tab),
             'tab' => $tab,
         ]);
+    }
+
+    /**
+     * 通知詳細(お知らせの全文表示)。閲覧だけでは既読にしない(既読化は一覧のクリックが担う)。
+     */
+    public function show(DatabaseNotification $notification): View
+    {
+        $this->authorize('view', $notification);
+
+        return view('notifications.show', ['notification' => $notification]);
     }
 
     public function markAsRead(MarkAsReadRequest $request, DatabaseNotification $notification, MarkAsReadAction $action): RedirectResponse
