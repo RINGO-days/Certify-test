@@ -13,6 +13,7 @@ use App\Models\Certificate;
 use App\Models\Certification;
 use App\Models\Enrollment;
 use App\Models\EnrollmentGoal;
+use App\Models\EnrollmentNote;
 use App\Models\EnrollmentStatusLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -157,6 +158,8 @@ final class EnrollmentSeeder extends Seeder
             if ($index === 0) {
                 $this->seedFixedStudentGoals($enrollment);
             }
+
+            $this->seedFixedStudentNotes($enrollment, $certification, $index === 0 ? $admin : null);
         }
     }
 
@@ -184,6 +187,65 @@ final class EnrollmentSeeder extends Seeder
                 ],
             );
         }
+    }
+
+    /**
+     * 固定 student の受講登録に、担当コーチ全員のメモを 1 件ずつ(1 件目には admin のメモも)残す。
+     * coach@ / coach2@ それぞれに担当資格と担当外資格ができ、自分のメモと他者のメモが混在する。再実行しても重複しない。
+     */
+    private function seedFixedStudentNotes(Enrollment $enrollment, Certification $certification, ?User $admin): void
+    {
+        $authors = $certification->coaches->values();
+
+        if ($admin !== null) {
+            $authors->push($admin);
+        }
+
+        foreach ($authors as $i => $author) {
+            $this->createNote(
+                $enrollment,
+                $author,
+                $author->role === UserRole::Admin
+                    ? '運営メモ: 学習ペースは安定しています。次月の面談予約状況を確認する。'
+                    : "直近の chat の返信に時間がかかっています。\n次回面談で学習時間の確保状況を確認する。",
+                now()->subDays(6 - $i * 2),
+            );
+        }
+    }
+
+    /**
+     * demo 受講生の受講登録に、担当コーチのメモを 1-2 件散らす(担当コーチがいない資格には作らない)。
+     */
+    private function seedDemoNotes(Enrollment $enrollment, Certification $certification, int $index): void
+    {
+        $coach = $certification->coaches->first();
+
+        if ($coach === null) {
+            return;
+        }
+
+        $bodies = ['Q&A で午後問題の考え方に躓いていた。解説の補足が必要。', '次回面談で模試の受験計画を確認したい。'];
+
+        foreach (array_slice($bodies, 0, $index % 2 + 1) as $i => $body) {
+            $this->createNote($enrollment, $coach, $body, now()->subDays(4 - $i));
+        }
+    }
+
+    private function createNote(Enrollment $enrollment, User $author, string $body, Carbon $createdAt): void
+    {
+        $note = EnrollmentNote::firstOrNew([
+            'enrollment_id' => $enrollment->id,
+            'author_id' => $author->id,
+            'body' => $body,
+        ]);
+
+        if ($note->exists) {
+            return;
+        }
+
+        $note->created_at = $createdAt;
+        $note->updated_at = $createdAt;
+        $note->save();
     }
 
     /**
@@ -233,6 +295,7 @@ final class EnrollmentSeeder extends Seeder
 
             $this->seedStatusLogs($enrollment, $pattern['state'], $student);
             $this->seedDemoGoals($enrollment, $i);
+            $this->seedDemoNotes($enrollment, $certification, $i);
 
             if ($pattern['state'] === 'passed') {
                 $this->issueCertificate($enrollment, $passedAt);
