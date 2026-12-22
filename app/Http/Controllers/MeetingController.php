@@ -190,7 +190,10 @@ class MeetingController extends Controller
 
             $availabilityService->validateSlot($enrollment->certification, $scheduledAt);
 
-            $candidates = $this->findAvailableCoaches($enrollment->certification, $scheduledAt);
+            $candidates = $availabilityService->withoutGoogleBusyCoaches(
+                $this->findAvailableCoaches($enrollment->certification, $scheduledAt),
+                $scheduledAt,
+            );
             if ($candidates->isEmpty()) {
                 throw new MeetingNoAvailableCoachException;
             }
@@ -308,6 +311,7 @@ class MeetingController extends Controller
     /**
      * 担当コーチ集合のうち、(1) 当該時刻に有効な availability 枠があり、
      * (2) 当該時刻に reserved / completed の Meeting を持たないコーチ集合を返す。
+     * Google カレンダーの予定による除外は呼び出し側(MeetingAvailabilityService::withoutGoogleBusyCoaches)で行う。
      *
      * @return Collection<int, User>
      */
