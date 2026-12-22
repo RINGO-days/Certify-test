@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Providers\AiChatServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\AuthServiceProvider;
 use App\Providers\BroadcastServiceProvider;
@@ -173,6 +174,7 @@ return [
         /*
          * Application Service Providers...
          */
+        AiChatServiceProvider::class,
         AppServiceProvider::class,
         AuthServiceProvider::class,
         BroadcastServiceProvider::class,

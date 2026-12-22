@@ -142,5 +142,11 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 `.env.example` をコピーするだけで、すべての機能がローカルで動作します（メールは Mailpit に配信されます）。
 
 - `PUSHER_*` — チャットのリアルタイム配信に使用します。有効にする場合は Pusher のキーを取得して設定し、`BROADCAST_DRIVER=pusher` に変更してください。未設定（既定の `BROADCAST_DRIVER=log`）でもメッセージの送受信自体は動作し、相手画面へのリアルタイム反映のみ行われません
+- `AI_CHAT_*` / `GEMINI_*` — AI 相談（Gemini AI チャットボット）の設定です。
+  - `AI_CHAT_ENABLED=false` で機能全体（画面・ルート・右下のウィジェット・サイドバーの導線）を無効化できます
+  - `AI_CHAT_DRIVER=fake`（既定）は実 API に接続せず固定応答を返します。API キーなしで送受信を確認できます。質問文に `[fake-429]` / `[fake-503]` / `[fake-error]` を含めると、それぞれ Gemini の制限・停止・通信失敗のエラー応答を再現できます
+  - 実際の Gemini に接続するときは `AI_CHAT_DRIVER=gemini` にして `GEMINI_API_KEY`（[Google AI Studio](https://aistudio.google.com/) で発行）を設定します。driver が `gemini` でキーが未設定の環境では、送信せずに「利用できない」旨を案内します
+  - `AI_CHAT_DAILY_LIMIT`（受講生 1 人あたりの 1 日の送信回数。超過すると 429）/ `AI_CHAT_HISTORY_LIMIT`（AI に引き継ぐ直近のやり取りの件数）/ `AI_CHAT_TITLE_GENERATION`（会話タイトルの AI 自動付与。false なら質問文の冒頭をタイトルにする）
+  - AI の応答時間・トークン数・失敗理由は `storage/logs/ai-chat-*.log` に記録されます（API キーや質問・回答の本文は出力しません）
 
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。
