@@ -22,7 +22,7 @@ use Throwable;
  */
 final class NotificationDispatchService
 {
-    private const CHANNELS = ['database', 'mail'];
+    public const CHANNELS = ['database', 'mail'];
 
     public function __construct(private readonly NotificationRecipientService $recipients) {}
 
@@ -44,23 +44,49 @@ final class NotificationDispatchService
         });
     }
 
+    /**
+     * 1 人の受信者へ 1 チャネルだけを即時に送り、成否を返す。失敗分だけを再送したい呼び出し元が使う。
+     *
+     * コミット待ちも受信対象の判定もしないため、呼び出し元が `NotificationRecipientService` で絞り込むこと。
+     */
+    public function sendOnChannel(User $user, AppNotification $notification, string $channel): bool
+    {
+        return $this->attempt($user, $this->withUlid($notification), $channel);
+    }
+
     private function sendTo(User $user, AppNotification $notification): void
+    {
+        $instance = $this->withUlid($notification);
+
+        foreach (self::CHANNELS as $channel) {
+            $this->attempt($user, $instance, $channel);
+        }
+    }
+
+    private function withUlid(AppNotification $notification): AppNotification
     {
         $instance = clone $notification;
         $instance->id = strtolower((string) Str::ulid());
 
-        foreach (self::CHANNELS as $channel) {
-            try {
-                $user->notifyNow($instance, [$channel]);
-            } catch (Throwable $e) {
-                Log::error('通知の送信に失敗しました。', [
-                    'channel' => $channel,
-                    'notification' => $notification::class,
-                    'notification_id' => $instance->id,
-                    'user_id' => $user->id,
-                    'exception' => $e,
-                ]);
-            }
+        return $instance;
+    }
+
+    private function attempt(User $user, AppNotification $notification, string $channel): bool
+    {
+        try {
+            $user->notifyNow($notification, [$channel]);
+
+            return true;
+        } catch (Throwable $e) {
+            Log::error('通知の送信に失敗しました。', [
+                'channel' => $channel,
+                'notification' => $notification::class,
+                'notification_id' => $notification->id,
+                'user_id' => $user->id,
+                'exception' => $e,
+            ]);
+
+            return false;
         }
     }
 }
