@@ -195,6 +195,16 @@ class User extends Authenticatable
     }
 
     /**
+     * AI 相談(Gemini)の会話。受講生のみが持つ。
+     *
+     * @return HasMany<AiChatConversation, $this>
+     */
+    public function aiChatConversations(): HasMany
+    {
+        return $this->hasMany(AiChatConversation::class);
+    }
+
+    /**
      * @return HasMany<LearningSession, $this>
      */
     public function learningSessions(): HasMany
