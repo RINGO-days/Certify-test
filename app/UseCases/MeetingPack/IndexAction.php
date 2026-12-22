@@ -16,7 +16,7 @@ final class IndexAction
 {
     public function __invoke(?string $keyword, ?MeetingPackStatus $status, int $perPage = 20): LengthAwarePaginator
     {
-        $query = MeetingPack::query()->ordered();
+        $query = MeetingPack::query()->withCount('payments')->ordered();
 
         if ($keyword !== null && $keyword !== '') {
             $query->where('name', 'LIKE', '%'.$keyword.'%');

@@ -117,6 +117,33 @@ sail artisan test                  # 全テスト実行
 sail artisan test --filter=Xxx    # クラス名・メソッド名で絞り込み
 ```
 
+## 追加面談の購入（Stripe）の動作確認
+
+受講生が面談パックを買う流れは「購入画面 → Stripe の外部決済画面 → 完了画面」で、**残面談回数が増えるのは Stripe からの決済完了の通知（Webhook）を受けた瞬間だけ**です（完了画面に戻っただけでは増えません）。
+Stripe の**テストモード**で、実際の決済と通知受信までをローカルで試せます。
+
+1. [Stripe ダッシュボード](https://dashboard.stripe.com/test/apikeys)（テストモード）でシークレットキー `sk_test_...` を取得し、`.env` の `STRIPE_SECRET` に設定します。
+2. [Stripe CLI](https://docs.stripe.com/stripe-cli) をインストールして `stripe login` し、通知をローカルへ転送します。
+
+   ```bash
+   stripe listen --forward-to localhost:8000/webhooks/stripe
+   ```
+
+   起動時に表示される `whsec_...` を `.env` の `STRIPE_WEBHOOK_SECRET` に設定します（設定後に `sail artisan config:clear` など、アプリへ反映してください）。
+3. `student@certify-lms.test` でログインし、`/meeting-quota/checkout`（ダッシュボードや面談予約画面の「追加面談を購入」）からパックを選んで決済画面へ進みます。
+4. テストカード `4242 4242 4242 4242`（有効期限は未来の任意の日付、CVC は任意の 3 桁）で支払います。完了画面が表示され、`stripe listen` のターミナルに `checkout.session.completed` が流れて `[200]` が返ると、`/meeting-quota/history` の履歴と残面談回数に反映されます。
+5. 決済画面の「戻る」でキャンセルすると購入選択画面に戻り、残数は変わりません。Stripe のテストカード `4000 0000 0000 0002`（カード拒否）でも残数は変わりません。
+
+通知の挙動は次のように確認できます。
+
+- **重複しても二重加算されない**: `stripe events resend <evt_...>` で同じ通知を再送しても、残数は 1 回分しか増えません。
+- **署名検証**: `curl -X POST localhost:8000/webhooks/stripe -d '{}'`（署名なし）は 400 になり、何も変わりません。
+- **想定外の通知**: `stripe trigger payment_intent.succeeded` のような対象外の通知は `[200]` で受け流します（ログに記録のみ）。
+
+`migrate:fresh --seed` では、決済状態の異なる購入記録（完了 / 保留 / 失敗）が `student@certify-lms.test` と `student-noquota@certify-lms.test` などに投入されます。完了分だけが面談回数履歴・残数に反映され、保留・失敗は反映されません。
+
+> 返金は管理者が Stripe ダッシュボードから手動で行います（本アプリの残数は自動では戻りません）。
+
 ## コード整形
 
 Laravel Pint を使用しています。コミット前に実行してください。
@@ -148,5 +175,8 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
   - 実際の Gemini に接続するときは `AI_CHAT_DRIVER=gemini` にして `GEMINI_API_KEY`（[Google AI Studio](https://aistudio.google.com/) で発行）を設定します。driver が `gemini` でキーが未設定の環境では、送信せずに「利用できない」旨を案内します
   - `AI_CHAT_DAILY_LIMIT`（受講生 1 人あたりの 1 日の送信回数。超過すると 429）/ `AI_CHAT_HISTORY_LIMIT`（AI に引き継ぐ直近のやり取りの件数）/ `AI_CHAT_TITLE_GENERATION`（会話タイトルの AI 自動付与。false なら質問文の冒頭をタイトルにする）
   - AI の応答時間・トークン数・失敗理由は `storage/logs/ai-chat-*.log` に記録されます（API キーや質問・回答の本文は出力しません）
+- `STRIPE_SECRET` / `STRIPE_WEBHOOK_SECRET` — 追加面談の購入（Stripe Checkout）の設定です。手順は下の「追加面談の購入（Stripe）の動作確認」を参照してください
+  - `STRIPE_SECRET` が未設定の環境では、購入画面で「決済サービスが設定されていません」と案内し、Stripe へは接続しません
+  - `STRIPE_WEBHOOK_SECRET` が未設定の環境では、`POST /webhooks/stripe` の通知を署名検証できないため**すべて 400 で拒否**します（検証を素通りさせません）
 
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。
