@@ -33,4 +33,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Google カレンダー連携(コーチの面談予約)。driver=fake の場合は実 Google に接続しない(ローカル / テスト用)。
+    'google' => [
+        'driver' => env('GOOGLE_CALENDAR_DRIVER', 'google'),
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI', rtrim((string) env('APP_URL', 'http://localhost'), '/').'/settings/google-calendar/callback'),
+    ],
+
 ];

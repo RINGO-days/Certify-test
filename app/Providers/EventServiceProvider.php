@@ -10,6 +10,8 @@ use App\Events\MeetingCanceled;
 use App\Events\MeetingReserved;
 use App\Listeners\NotifyCoachOfMeetingReserved;
 use App\Listeners\NotifyCounterpartOfMeetingCanceled;
+use App\Listeners\RegisterGoogleCalendarEventOnMeetingReserved;
+use App\Listeners\RemoveGoogleCalendarEventOnMeetingCanceled;
 use App\Listeners\SyncChatMembersOnCoachAssignmentChanged;
 use App\Listeners\UpdateLastLoginAt;
 use Illuminate\Auth\Events\Login;
@@ -40,9 +42,11 @@ class EventServiceProvider extends ServiceProvider
         ],
         MeetingReserved::class => [
             NotifyCoachOfMeetingReserved::class,
+            RegisterGoogleCalendarEventOnMeetingReserved::class,
         ],
         MeetingCanceled::class => [
             NotifyCounterpartOfMeetingCanceled::class,
+            RemoveGoogleCalendarEventOnMeetingCanceled::class,
         ],
     ];
 
