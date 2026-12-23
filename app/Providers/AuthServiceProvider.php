@@ -120,6 +120,8 @@ class AuthServiceProvider extends ServiceProvider
     {
         // 面談回数履歴の閲覧は Model に直接紐づかない受講生 Ability として Gate 登録する
         Gate::define('view-meeting-quota-history', [MeetingQuotaPolicy::class, 'viewHistory']);
+        // 追加面談パックの購入(学習中の受講生のみ)
+        Gate::define('purchase-meeting-quota', [MeetingQuotaPolicy::class, 'purchase']);
 
         // 受講生視点の教材閲覧認可: 既存の admin / coach 用 PartPolicy / ChapterPolicy / SectionPolicy が
         // Model::class に auto-bind されているため、別 Gate 名で受講生用 View Policy を登録して両立させる。

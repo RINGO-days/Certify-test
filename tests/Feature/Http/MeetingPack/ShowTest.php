@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Http\MeetingPack;
 
+use App\Enums\PaymentStatus;
 use App\Models\MeetingPack;
+use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -49,5 +51,37 @@ class ShowTest extends TestCase
         $this->get(route('admin.meeting-packs.show', $archived))
             ->assertSee(route('admin.meeting-packs.unarchive', $archived), false)
             ->assertSee('この面談パックを削除しますか');
+    }
+
+    public function test_purchase_history_lists_payments_of_the_pack_with_their_status(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pack = MeetingPack::factory()->published()->create();
+        $other = MeetingPack::factory()->published()->create();
+        $buyer = User::factory()->student()->create(['name' => '購入者太郎']);
+        Payment::factory()->forPack($pack)->succeeded()->create(['user_id' => $buyer->id]);
+        Payment::factory()->forPack($pack)->failed()->create(['user_id' => $buyer->id]);
+        Payment::factory()->forPack($other)->create(['user_id' => User::factory()->student()->create(['name' => '他パック購入者'])->id]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.meeting-packs.show', $pack))
+            ->assertOk()
+            ->assertSee('購入者太郎')
+            ->assertSee(PaymentStatus::Succeeded->label())
+            ->assertSee(PaymentStatus::Failed->label())
+            ->assertDontSee('他パック購入者')
+            ->assertDontSee('この SKU の購入はまだありません。');
+    }
+
+    public function test_purchase_history_shows_only_the_latest_20_payments(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pack = MeetingPack::factory()->published()->create();
+        $buyer = User::factory()->student()->create();
+        Payment::factory()->count(25)->forPack($pack)->create(['user_id' => $buyer->id]);
+
+        $response = $this->actingAs($admin)->get(route('admin.meeting-packs.show', $pack))->assertOk();
+
+        $this->assertSame(20, $response->viewData('plan')->payments->count());
     }
 }

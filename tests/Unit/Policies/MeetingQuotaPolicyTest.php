@@ -28,4 +28,18 @@ class MeetingQuotaPolicyTest extends TestCase
         $this->assertTrue($policy->viewHistory($self, $self), '本人は自分の履歴を閲覧可');
         $this->assertFalse($policy->viewHistory($self, $other), '他人の履歴は閲覧不可');
     }
+
+    public function test_purchase_allowed_only_for_in_progress_student(): void
+    {
+        // Arrange
+        $policy = new MeetingQuotaPolicy;
+
+        // Act & Assert
+        $this->assertTrue($policy->purchase(User::factory()->student()->inProgress()->create()), '学習中の受講生は購入可');
+        $this->assertFalse($policy->purchase(User::factory()->student()->graduated()->create()), '修了者は購入不可');
+        $this->assertFalse($policy->purchase(User::factory()->student()->withdrawn()->create()), '退会者は購入不可');
+        $this->assertFalse($policy->purchase(User::factory()->student()->invited()->create()), '招待中は購入不可');
+        $this->assertFalse($policy->purchase(User::factory()->coach()->create()), 'コーチは購入不可');
+        $this->assertFalse($policy->purchase(User::factory()->admin()->create()), '管理者は購入不可');
+    }
 }

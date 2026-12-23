@@ -33,4 +33,13 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // 追加面談パックの購入（Stripe Checkout）。secret は Checkout Session の作成、webhook_secret は通知の署名検証に使う。
+    // webhook_secret が空の環境では、通知の署名を検証できないため全ての通知を拒否する（検証を素通りさせない）。
+    'stripe' => [
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        // 通知の署名タイムスタンプの許容差（秒）。リプレイ攻撃対策
+        'webhook_tolerance' => (int) env('STRIPE_WEBHOOK_TOLERANCE', 300),
+    ],
+
 ];

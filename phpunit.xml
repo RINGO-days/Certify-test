@@ -30,6 +30,8 @@
     <php>
         <env name="AI_CHAT_DRIVER" value="fake"/>
         <env name="AI_CHAT_ENABLED" value="true"/>
+        <env name="STRIPE_SECRET" value="sk_test_phpunit"/>
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_phpunit"/>
         <env name="APP_ENV" value="testing"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_DRIVER" value="array"/>

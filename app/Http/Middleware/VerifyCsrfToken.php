@@ -14,6 +14,7 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        //
+        // Stripe からのサーバ間通知。ブラウザのセッションを持たないため CSRF は対象外で、署名検証が正当性を担保する
+        'webhooks/stripe',
     ];
 }
