@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\UseCases\Enrollment;
 
 use App\Enums\EnrollmentStatus;
+use App\Exceptions\Certification\CertificatePdfGenerationException;
 use App\Exceptions\Enrollment\CompletionNotEligibleException;
 use App\Exceptions\Enrollment\EnrollmentNotLearningException;
 use App\Models\Certification;
@@ -12,8 +13,11 @@ use App\Models\Enrollment;
 use App\Models\MockExam;
 use App\Models\MockExamSession;
 use App\Models\User;
+use App\Services\CertificatePdfService;
 use App\UseCases\Enrollment\ReceiveCertificateAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 /**
@@ -26,6 +30,7 @@ class ReceiveCertificateActionTest extends TestCase
 
     public function test_successfully_issues_certificate_and_records_status_log_when_all_published_exams_passed(): void
     {
+        Storage::fake('private');
         $student = User::factory()->student()->inProgress()->create();
         $certification = Certification::factory()->published()->create();
         $enrollment = Enrollment::factory()->for($student)->for($certification)->learning()->create();
@@ -47,6 +52,37 @@ class ReceiveCertificateActionTest extends TestCase
             'to_status' => EnrollmentStatus::Passed->value,
             'changed_by_user_id' => $student->id,
             'changed_reason' => '受講生による修了証受領',
+        ]);
+        Storage::disk('private')->assertExists($certificate->pdf_path);
+    }
+
+    public function test_keeps_enrollment_learning_and_issues_nothing_when_pdf_generation_fails(): void
+    {
+        Storage::fake('private');
+        $student = User::factory()->student()->inProgress()->create();
+        $certification = Certification::factory()->published()->create();
+        $enrollment = Enrollment::factory()->for($student)->for($certification)->learning()->create();
+        $exam = MockExam::factory()->for($certification)->create(['is_published' => true]);
+        MockExamSession::factory()->for($enrollment)->for($exam)->create(['pass' => true]);
+
+        $this->mock(CertificatePdfService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('generateAndStore')->once()->andThrow(new CertificatePdfGenerationException);
+            $mock->shouldReceive('delete')->once();
+        });
+
+        try {
+            app(ReceiveCertificateAction::class)($enrollment);
+            $this->fail('CertificatePdfGenerationException が送出されるべき');
+        } catch (CertificatePdfGenerationException) {
+            // expected
+        }
+
+        $this->assertSame(EnrollmentStatus::Learning, $enrollment->fresh()->status);
+        $this->assertNull($enrollment->fresh()->passed_at);
+        $this->assertDatabaseCount('certificates', 0);
+        $this->assertDatabaseMissing('enrollment_status_logs', [
+            'enrollment_id' => $enrollment->id,
+            'to_status' => EnrollmentStatus::Passed->value,
         ]);
     }
 

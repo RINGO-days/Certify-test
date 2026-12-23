@@ -6,14 +6,17 @@ namespace Tests\Feature\UseCases\Certificate;
 
 use App\Enums\EnrollmentStatus;
 use App\Exceptions\Certification\CertificateAlreadyIssuedException;
+use App\Exceptions\Certification\CertificatePdfGenerationException;
 use App\Exceptions\Certification\EnrollmentNotPassedException;
 use App\Models\Certificate;
 use App\Models\Enrollment;
+use App\Services\CertificatePdfService;
 use App\UseCases\Certificate\IssueAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class IssueActionTest extends TestCase
@@ -42,6 +45,59 @@ class IssueActionTest extends TestCase
         $this->assertSame($enrollment->id, $certificate->enrollment_id);
         $this->assertSame($enrollment->certification_id, $certificate->certification_id);
         $this->assertDatabaseHas('certificates', ['id' => $certificate->id]);
+    }
+
+    public function test_stores_a_japanese_pdf_on_private_disk(): void
+    {
+        Storage::fake('private');
+
+        $enrollment = Enrollment::factory()->passed()->create();
+
+        $certificate = $this->app->make(IssueAction::class)($enrollment);
+
+        Storage::disk('private')->assertExists($certificate->pdf_path);
+        $binary = Storage::disk('private')->get($certificate->pdf_path);
+        $this->assertStringStartsWith('%PDF', $binary);
+        $this->assertGreaterThan(1000, strlen($binary));
+    }
+
+    public function test_rolls_back_certificate_and_removes_file_when_pdf_generation_fails(): void
+    {
+        Storage::fake('private');
+
+        $enrollment = Enrollment::factory()->passed()->create();
+
+        $this->mock(CertificatePdfService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('generateAndStore')->once()->andThrow(new CertificatePdfGenerationException);
+            $mock->shouldReceive('delete')->once();
+        });
+
+        try {
+            $this->app->make(IssueAction::class)($enrollment);
+            $this->fail('CertificatePdfGenerationException が送出されるべき');
+        } catch (CertificatePdfGenerationException) {
+            // expected
+        }
+
+        $this->assertDatabaseCount('certificates', 0);
+    }
+
+    public function test_pdf_generation_failure_when_font_is_missing_leaves_no_certificate(): void
+    {
+        Storage::fake('private');
+        config(['pdf.font_file' => '/nonexistent/font.ttf']);
+
+        $enrollment = Enrollment::factory()->passed()->create();
+
+        try {
+            $this->app->make(IssueAction::class)($enrollment);
+            $this->fail('CertificatePdfGenerationException が送出されるべき');
+        } catch (CertificatePdfGenerationException) {
+            // expected
+        }
+
+        $this->assertDatabaseCount('certificates', 0);
+        $this->assertSame([], Storage::disk('private')->allFiles());
     }
 
     public function test_throws_when_enrollment_not_passed(): void
@@ -99,5 +155,6 @@ class IssueActionTest extends TestCase
         }
 
         $this->assertSame(1, Certificate::query()->where('enrollment_id', $enrollment->id)->count());
+        $this->assertCount(1, Storage::disk('private')->allFiles('certificates'), '二重発行の試行で PDF が増減しない');
     }
 }
