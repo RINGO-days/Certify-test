@@ -179,4 +179,6 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
   - `STRIPE_SECRET` が未設定の環境では、購入画面で「決済サービスが設定されていません」と案内し、Stripe へは接続しません
   - `STRIPE_WEBHOOK_SECRET` が未設定の環境では、`POST /webhooks/stripe` の通知を署名検証できないため**すべて 400 で拒否**します（検証を素通りさせません）
 
+- `SANCTUM_STATEFUL_DOMAINS` / `SESSION_DOMAIN` / `CORS_ALLOWED_ORIGINS` — 通知ポップオーバーの JSON API（`/api/v1/notifications`）は Sanctum の SPA Cookie 認証で保護しています。同一オリジン（既定の `http://localhost:8000`）では設定不要です。BE と FE を別オリジンに分ける場合のみ、FE のホストを `SANCTUM_STATEFUL_DOMAINS` に、FE のオリジンを `CORS_ALLOWED_ORIGINS` に追加し、`SESSION_DOMAIN` を共通の親ドメインにしてください
+
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。
