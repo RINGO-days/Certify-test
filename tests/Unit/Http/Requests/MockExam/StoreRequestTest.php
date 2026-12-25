@@ -45,6 +45,37 @@ class StoreRequestTest extends TestCase
         ]);
     }
 
+    #[DataProvider('boundaryPassingScores')]
+    public function test_passing_score_accepts_boundary_values(int $passingScore): void
+    {
+        // Arrange
+        $admin = User::factory()->admin()->create();
+        $cert = Certification::factory()->published()->create();
+
+        // Act
+        $response = $this->actingAs($admin)->post(route('admin.mock-exams.store'), [
+            'certification_id' => $cert->id,
+            'title' => 'Boundary',
+            'order' => 0,
+            'passing_score' => $passingScore,
+        ]);
+
+        // Assert
+        $response->assertSessionDoesntHaveErrors('passing_score');
+        $this->assertDatabaseHas('mock_exams', ['title' => 'Boundary', 'passing_score' => $passingScore]);
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function boundaryPassingScores(): array
+    {
+        return [
+            'passing_score 1(下限)' => [1],
+            'passing_score 100(上限)' => [100],
+        ];
+    }
+
     #[DataProvider('invalidFieldPayloads')]
     public function test_validation_fails(string $invalidField, mixed $invalidValue): void
     {
@@ -148,6 +179,7 @@ class StoreRequestTest extends TestCase
             'order 非整数で 422' => ['order', 'abc'],
             'passing_score 0 で 422' => ['passing_score', 0],
             'passing_score 101 で 422' => ['passing_score', 101],
+            'passing_score 150 で 422' => ['passing_score', 150],
             'passing_score 非整数で 422' => ['passing_score', 'abc'],
         ];
     }
