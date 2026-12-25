@@ -104,6 +104,43 @@ class CrudTest extends TestCase
         $this->assertSame($originalCertId, $mockExam->certification_id);
     }
 
+    public function test_admin_cannot_create_mock_exam_with_passing_score_over_100(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cert = Certification::factory()->published()->create();
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.mock-exams.store'), [
+                'certification_id' => $cert->id,
+                'title' => '合格点 150%',
+                'description' => null,
+                'order' => 0,
+                'passing_score' => 150,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('passing_score');
+
+        $this->assertDatabaseMissing('mock_exams', ['title' => '合格点 150%']);
+    }
+
+    public function test_admin_cannot_update_mock_exam_with_passing_score_over_100(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $mockExam = MockExam::factory()->create(['passing_score' => 60]);
+
+        $this->actingAs($admin)
+            ->putJson(route('admin.mock-exams.update', $mockExam), [
+                'title' => $mockExam->title,
+                'description' => null,
+                'order' => $mockExam->order,
+                'passing_score' => 150,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('passing_score');
+
+        $this->assertSame(60, $mockExam->refresh()->passing_score);
+    }
+
     public function test_destroy_rejects_published_mock_exam(): void
     {
         $admin = User::factory()->admin()->create();

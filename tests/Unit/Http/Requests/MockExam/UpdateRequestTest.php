@@ -30,6 +30,30 @@ class UpdateRequestTest extends TestCase
         $this->assertTrue($validator->passes(), $validator->errors()->toJson());
     }
 
+    #[DataProvider('boundaryPassingScores')]
+    public function test_passing_score_accepts_boundary_values(int $passingScore): void
+    {
+        // Arrange
+        $payload = ['title' => 'Sample', 'order' => 0, 'passing_score' => $passingScore];
+
+        // Act
+        $validator = Validator::make($payload, (new UpdateRequest)->rules());
+
+        // Assert
+        $this->assertTrue($validator->passes(), $validator->errors()->toJson());
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function boundaryPassingScores(): array
+    {
+        return [
+            'passing_score 1(下限)' => [1],
+            'passing_score 100(上限)' => [100],
+        ];
+    }
+
     #[DataProvider('invalidCases')]
     public function test_fails_for_invalid_field(string $field, mixed $value): void
     {
@@ -57,6 +81,7 @@ class UpdateRequestTest extends TestCase
             'order 65536 で エラー' => ['order', 65536],
             'passing_score 0 で エラー' => ['passing_score', 0],
             'passing_score 101 で エラー' => ['passing_score', 101],
+            'passing_score 150 で エラー' => ['passing_score', 150],
         ];
     }
 }
