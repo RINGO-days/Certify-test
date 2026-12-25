@@ -94,6 +94,24 @@ class OnboardActionTest extends TestCase
         $this->assertNotNull($invitation->accepted_at);
     }
 
+    public function test_throws_when_same_invitation_is_used_twice(): void
+    {
+        [$invitation] = $this->setupInvitedUser();
+
+        app(OnboardAction::class)($invitation, [
+            'name' => '受講太郎',
+            'password' => 'secret-pass',
+        ]);
+
+        $this->expectException(InvalidInvitationTokenException::class);
+
+        // 同じ招待での 2 回目は使用済みとして拒否され、登録内容を上書きできない
+        app(OnboardAction::class)($invitation->fresh(), [
+            'name' => '乗っ取り太郎',
+            'password' => 'hijacked-pass',
+        ]);
+    }
+
     public function test_sets_plan_started_at_and_expires_at_from_plan_duration(): void
     {
         $plan = $this->plan(durationDays: 180);

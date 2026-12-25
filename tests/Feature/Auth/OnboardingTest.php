@@ -206,6 +206,34 @@ class OnboardingTest extends TestCase
         ]);
     }
 
+    public function test_onboarding_url_cannot_be_reused_after_completion(): void
+    {
+        $invitation = $this->freshInvitation();
+        $showUrl = $this->signedShowUrl($invitation);
+
+        $this->post($this->postUrl($invitation), [
+            'name' => '受講太郎',
+            'password' => 'secret-pass',
+            'password_confirmation' => 'secret-pass',
+        ])->assertRedirect(route('dashboard.index'));
+
+        // 完了後は招待が使用済みになり、同じ URL ではオンボーディング画面が開けない
+        auth()->logout();
+        $this->get($showUrl)->assertViewIs('auth.invitation-invalid');
+
+        // 同じ署名付き POST URL でも再実行できない(登録内容を上書きされない)
+        $this->post($this->postUrl($invitation), [
+            'name' => '乗っ取り太郎',
+            'password' => 'hijacked-pass',
+            'password_confirmation' => 'hijacked-pass',
+        ])->assertStatus(410);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $invitation->user_id,
+            'name' => '受講太郎',
+        ]);
+    }
+
     public function test_store_does_not_create_new_user_row(): void
     {
         $invitation = $this->freshInvitation();
