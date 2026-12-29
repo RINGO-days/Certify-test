@@ -237,7 +237,7 @@ class MeetingController extends Controller
 
         $actor = auth()->user();
 
-        DB::transaction(function () use ($meeting, $actor) {
+        DB::transaction(function () use ($meeting, $actor, $refundAction) {
             $locked = Meeting::query()->whereKey($meeting->id)->lockForUpdate()->first();
             if ($locked === null || $locked->status !== MeetingStatus::Reserved) {
                 throw MeetingStatusTransitionException::forCancel();
@@ -252,6 +252,10 @@ class MeetingController extends Controller
                 'canceled_by_user_id' => $actor->id,
                 'canceled_at' => now(),
             ]);
+
+            // 返却先はキャンセル操作者ではなく、面談回数を消費した受講生(コーチがキャンセルした場合も受講生へ返す)。
+            // ステータス更新と同一トランザクションで行い、1 面談につき返却が 1 回だけ記録されるようにする。
+            ($refundAction)($locked->student, $locked->id);
         });
 
         MeetingCanceled::dispatch($meeting->refresh());
