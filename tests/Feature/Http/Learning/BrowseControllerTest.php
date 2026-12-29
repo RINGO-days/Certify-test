@@ -97,6 +97,49 @@ class BrowseControllerTest extends TestCase
         $response->assertForbidden();
     }
 
+    public function test_show_chapter_forbidden_for_non_enrolled_student(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $part = Part::factory()->create(['status' => ContentStatus::Published->value]);
+        $chapter = Chapter::factory()->for($part)->create(['status' => ContentStatus::Published->value]);
+
+        $this->actingAs($student)
+            ->get(route('learning.chapters.show', $chapter))
+            ->assertForbidden();
+    }
+
+    public function test_show_section_forbidden_for_non_enrolled_student(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $part = Part::factory()->create(['status' => ContentStatus::Published->value]);
+        $chapter = Chapter::factory()->for($part)->create(['status' => ContentStatus::Published->value]);
+        $section = Section::factory()->for($chapter)->create([
+            'status' => ContentStatus::Published->value,
+            'body' => '# テスト本文',
+        ]);
+
+        $this->actingAs($student)
+            ->get(route('learning.sections.show', $section))
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('learning_sessions', ['user_id' => $student->id]);
+    }
+
+    public function test_enrolled_student_cannot_view_other_certification_content(): void
+    {
+        [$student] = $this->buildStudentAndCertification();
+        $otherPart = Part::factory()->create(['status' => ContentStatus::Published->value]);
+        $otherChapter = Chapter::factory()->for($otherPart)->create(['status' => ContentStatus::Published->value]);
+        $otherSection = Section::factory()->for($otherChapter)->create([
+            'status' => ContentStatus::Published->value,
+            'body' => '# テスト本文',
+        ]);
+
+        $this->actingAs($student)->get(route('learning.parts.show', $otherPart))->assertForbidden();
+        $this->actingAs($student)->get(route('learning.chapters.show', $otherChapter))->assertForbidden();
+        $this->actingAs($student)->get(route('learning.sections.show', $otherSection))->assertForbidden();
+    }
+
     public function test_show_chapter_404_when_draft_part(): void
     {
         [$student, $certification] = $this->buildStudentAndCertification();
