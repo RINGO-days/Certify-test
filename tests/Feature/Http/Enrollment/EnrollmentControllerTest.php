@@ -12,6 +12,7 @@ use App\Models\MockExamSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -36,6 +37,54 @@ class EnrollmentControllerTest extends TestCase
             return $enrollments->pluck('id')->contains($ownEnrollment->id)
                 && ! $enrollments->pluck('id')->contains($otherEnrollment->id);
         });
+    }
+
+    public function test_index_for_coach_lists_only_assigned_certification_enrollments(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $coach = User::factory()->coach()->inProgress()->create();
+        $assignedCert = Certification::factory()->published()->create();
+        $otherCert = Certification::factory()->published()->create();
+        $assignedCert->coaches()->attach($coach->id, [
+            'id' => (string) Str::ulid(),
+            'assigned_by_user_id' => $admin->id,
+            'assigned_at' => now(),
+        ]);
+        $assigned = Enrollment::factory()->create(['certification_id' => $assignedCert->id]);
+        $unassigned = Enrollment::factory()->create(['certification_id' => $otherCert->id]);
+
+        $response = $this->actingAs($coach)->get(route('enrollments.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('enrollments', function ($enrollments) use ($assigned, $unassigned) {
+            $ids = $enrollments->pluck('id');
+
+            return $ids->contains($assigned->id) && ! $ids->contains($unassigned->id);
+        });
+    }
+
+    public function test_index_for_coach_without_assignment_is_empty(): void
+    {
+        $coach = User::factory()->coach()->inProgress()->create();
+        Enrollment::factory()->create();
+
+        $response = $this->actingAs($coach)->get(route('enrollments.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('enrollments', fn ($enrollments) => $enrollments->total() === 0);
+    }
+
+    public function test_index_for_admin_lists_all_enrollments(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $a = Enrollment::factory()->create();
+        $b = Enrollment::factory()->create();
+
+        $response = $this->actingAs($admin)->get(route('enrollments.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('enrollments', fn ($enrollments) => $enrollments->pluck('id')->contains($a->id)
+            && $enrollments->pluck('id')->contains($b->id));
     }
 
     public function test_show_allows_owner_student(): void
