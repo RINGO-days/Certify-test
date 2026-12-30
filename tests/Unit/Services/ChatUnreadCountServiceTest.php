@@ -147,4 +147,40 @@ class ChatUnreadCountServiceTest extends TestCase
 
         $this->assertSame([], $counts);
     }
+
+    public function test_own_messages_after_last_read_at_are_not_counted_as_unread(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $coach = User::factory()->coach()->inProgress()->create();
+        $enrollment = Enrollment::factory()->for($student)->create();
+        $room = ChatRoom::factory()->for($enrollment)->create();
+
+        // 相手の発言は既読済み、自分の発言だけが last_read_at より後に残っている状態
+        ChatMember::factory()->create([
+            'chat_room_id' => $room->id,
+            'user_id' => $student->id,
+            'last_read_at' => now()->subHour(),
+        ]);
+        ChatMessage::factory()->create([
+            'chat_room_id' => $room->id,
+            'sender_user_id' => $coach->id,
+            'created_at' => now()->subHours(2),
+        ]);
+        ChatMessage::factory()->create([
+            'chat_room_id' => $room->id,
+            'sender_user_id' => $student->id,
+            'created_at' => now()->subMinutes(30),
+        ]);
+        ChatMessage::factory()->create([
+            'chat_room_id' => $room->id,
+            'sender_user_id' => $student->id,
+            'created_at' => now()->subMinutes(10),
+        ]);
+
+        $service = app(ChatUnreadCountService::class);
+
+        $this->assertSame(0, $service->messageCountInRoom($room, $student));
+        $this->assertSame(0, $service->messageCountsByRoomForUser(collect([$room]), $student)[$room->id]);
+        $this->assertSame(0, $service->roomCountForUser($student));
+    }
 }
