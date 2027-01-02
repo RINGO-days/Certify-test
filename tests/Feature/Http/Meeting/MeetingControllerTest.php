@@ -296,6 +296,50 @@ class MeetingControllerTest extends TestCase
         );
     }
 
+    public function test_store_rejects_booking_when_another_student_takes_the_slot_after_availability_check(): void
+    {
+        // Arrange: 空き確認(候補コーチ抽出)を通過した後、INSERT の直前に別受講生が同コーチ・同時刻を確定させる
+        // 並行予約を、creating イベントで競合行を割り込ませて決定論的に再現する。
+        $student = User::factory()->student()->inProgress()->create(['max_meetings' => 3]);
+        $otherStudent = User::factory()->student()->inProgress()->create();
+        $admin = User::factory()->admin()->create();
+        $coach = User::factory()->coach()->inProgress()->create();
+        $certification = Certification::factory()->published()->create();
+        $this->attachCoach($certification, $coach, $admin);
+        CoachAvailability::factory()->forCoach($coach)->onDay(1)->timeRange('09:00:00', '18:00:00')->create();
+        $enrollment = Enrollment::factory()->for($student, 'user')->for($certification)->learning()->create();
+        $scheduledAt = now()->startOfDay()->next(Carbon::MONDAY)->setTime(10, 0);
+
+        $raced = false;
+        Meeting::creating(function (Meeting $meeting) use (&$raced, $coach, $otherStudent, $scheduledAt) {
+            if ($raced) {
+                return;
+            }
+            $raced = true;
+            Meeting::withoutEvents(fn () => Meeting::factory()->reserved()->forCoach($coach)->forStudent($otherStudent)->create([
+                'scheduled_at' => $scheduledAt,
+            ]));
+        });
+
+        // Act
+        $response = $this->actingAs($student)
+            ->from(route('meetings.create', $enrollment))
+            ->post(route('meetings.store', $enrollment), [
+                'scheduled_at' => $scheduledAt->format('Y-m-d\TH:i:s'),
+                'topic' => '相談したい',
+            ]);
+
+        // Assert: 後発は INSERT 時に (coach_id, scheduled_at) UNIQUE へ衝突し、409 相当(redirect + error)で拒否される。
+        // 後発の受講生の面談は作られず、面談回数も消費されない(トランザクションごとロールバックされる)。
+        // ※ 競合行はテストの都合で store() のトランザクション内(セーブポイント)に入るため、ロールバックで一緒に消える。
+        //   ここでは競合行の残存ではなく「衝突時に後発だけが拒否され、副作用が残らないこと」を検証する。
+        $response->assertRedirect();
+        $response->assertSessionHas('error');
+        $this->assertTrue($raced, '競合行の割り込み(INSERT 直前)が実行されているはず');
+        $this->assertDatabaseMissing('meetings', ['student_id' => $student->id]);
+        $this->assertSame(3, app(MeetingQuotaService::class)->remaining($student));
+    }
+
     public function test_cancel_refunds_meeting_quota(): void
     {
         // Arrange: 予約済(残数消費済)面談 1 件。キャンセルで返却記録が作られることを確認する。
