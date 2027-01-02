@@ -135,4 +135,94 @@ class GradeActionTest extends TestCase
         // 1/3 = 33.33% — 50% 未満で不合格
         $this->assertFalse($session->pass);
     }
+
+    /**
+     * 正解数を指定して採点し、採点済みセッションを返すヘルパ。
+     */
+    private function gradeWithCorrectCount(int $totalQuestions, int $correctCount, int $passingScore): MockExamSession
+    {
+        $mockExam = MockExam::factory()->published()->passingScore($passingScore)->create();
+        $questions = collect();
+        for ($i = 0; $i < $totalQuestions; $i++) {
+            $questions->push(MockExamQuestion::factory()->forMockExam($mockExam)->withOptions(4, 0)->create(['order' => $i]));
+        }
+
+        $session = MockExamSession::factory()
+            ->forMockExam($mockExam)
+            ->inProgress()
+            ->create([
+                'generated_question_ids' => $questions->pluck('id')->all(),
+                'total_questions' => $totalQuestions,
+                'passing_score_snapshot' => $passingScore,
+            ]);
+
+        foreach ($questions as $index => $question) {
+            $selected = $index < $correctCount
+                ? $question->options->firstWhere('is_correct', true)
+                : $question->options->firstWhere('is_correct', false);
+
+            MockExamAnswer::factory()->create([
+                'mock_exam_session_id' => $session->id,
+                'mock_exam_question_id' => $question->id,
+                'selected_option_id' => $selected->id,
+                'selected_option_body' => $selected->body,
+                'is_correct' => false,
+                'answered_at' => now(),
+            ]);
+        }
+
+        (app(GradeAction::class))($session);
+
+        return $session->refresh();
+    }
+
+    public function test_four_of_five_correct_is_80_percent_and_passes(): void
+    {
+        $session = $this->gradeWithCorrectCount(5, 4, 60);
+
+        $this->assertSame(4, $session->total_correct);
+        $this->assertEquals(80.00, (float) $session->score_percentage);
+        $this->assertTrue($session->pass);
+    }
+
+    public function test_all_correct_is_100_percent_and_passes(): void
+    {
+        $session = $this->gradeWithCorrectCount(5, 5, 60);
+
+        $this->assertEquals(100.00, (float) $session->score_percentage);
+        $this->assertTrue($session->pass);
+    }
+
+    public function test_all_correct_passes_even_with_passing_score_100(): void
+    {
+        $session = $this->gradeWithCorrectCount(5, 5, 100);
+
+        $this->assertTrue($session->pass);
+    }
+
+    public function test_one_below_passing_score_fails(): void
+    {
+        // 5 問中 2 問正解 = 40.00% (基準 60%)
+        $session = $this->gradeWithCorrectCount(5, 2, 60);
+
+        $this->assertEquals(40.00, (float) $session->score_percentage);
+        $this->assertFalse($session->pass);
+    }
+
+    public function test_score_percentage_keeps_two_decimal_places(): void
+    {
+        // 2/3 = 66.67%
+        $session = $this->gradeWithCorrectCount(3, 2, 60);
+
+        $this->assertSame('66.67', $session->score_percentage);
+        $this->assertTrue($session->pass);
+    }
+
+    public function test_all_wrong_is_zero_percent_and_fails(): void
+    {
+        $session = $this->gradeWithCorrectCount(5, 0, 60);
+
+        $this->assertEquals(0.00, (float) $session->score_percentage);
+        $this->assertFalse($session->pass);
+    }
 }

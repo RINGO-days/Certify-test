@@ -50,8 +50,10 @@ final class GradeAction
         }
 
         $totalQuestions = $session->total_questions;
+        // 得点率は 0〜100 の百分率(小数第 2 位まで)。passing_score_snapshot(0〜100 の整数)と同じスケールで比較する。
+        // 先に 100 を掛けてから割ることで、浮動小数の丸め誤差(例: 0.07 * 100)を避ける。
         $scorePercentage = $totalQuestions > 0
-            ? round($totalCorrect / $totalQuestions, 2)
+            ? round($totalCorrect * 100 / $totalQuestions, 2)
             : 0.0;
         $pass = $scorePercentage >= (float) $session->passing_score_snapshot;
 
